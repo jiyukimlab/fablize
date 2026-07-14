@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#4a5240">
+<title>오늘의 우회로 · Side Quest Walk</title>
+<style>
+/* ============================================================
+   오늘의 우회로 — Side Quest Walk
+   Game Boy Color quest window + Pokémon town map + 90s 전자수첩 UI
+   Palette: 연두(chartreuse) · 회색(gray) · 주황(orange)
+   ============================================================ */
+
+:root{
+  /* screen greens (GBC-ish, warmer chartreuse) */
+  --scr-0:#e7f0c8;   /* lightest screen */
+  --scr-1:#c6d685;   /* light screen fill */
+  --scr-2:#9bb04e;   /* mid green */
+  --scr-3:#68803a;   /* dark green (ink) */
+  --scr-4:#3a4a2a;   /* darkest ink */
+  /* device grays */
+  --dev-lite:#d7d6cc;
+  --dev:#b7b6ab;
+  --dev-dark:#7c7b72;
+  --dev-shadow:#4a5240;
+  --panel:#eeecdd;
+  /* orange accents */
+  --org:#e8792b;
+  --org-lite:#ffb066;
+  --org-dark:#b7501a;
+  --ink:#2b2f22;
+  --line:#3a4a2a;
+}
+
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  font-family:"DungGeunMo","NeoDunggeunmo",ui-monospace,"Menlo",monospace;
+  background:
+    radial-gradient(circle at 30% 20%, #5a6250 0, #3f4738 60%, #2f352a 100%);
+  color:var(--ink);
+  display:flex;align-items:center;justify-content:center;
+  padding:14px;
+  overflow:hidden;
+  image-rendering:pixelated;
+}
+.pixel{image-rendering:pixelated;image-rendering:crisp-edges}
+
+/* ---- the handheld device shell ---- */
+#device{
+  width:100%;max-width:392px;height:min(96vh,760px);
+  background:linear-gradient(160deg,var(--dev-lite),var(--dev));
+  border-radius:18px 18px 26px 26px;
+  padding:14px 14px 10px;
+  box-shadow:
+    0 0 0 2px var(--dev-shadow),
+    0 10px 0 0 #2c3226,
+    0 16px 30px rgba(0,0,0,.5),
+    inset 2px 2px 0 rgba(255,255,255,.5),
+    inset -2px -2px 0 rgba(0,0,0,.15);
+  display:flex;flex-direction:column;
+  position:relative;
+}
+#device::before{ /* brand etch */
+  content:"SIDE·QUEST WALK ▸ 우회로";
+  position:absolute;top:3px;left:0;right:0;text-align:center;
+  font-size:8px;letter-spacing:.5px;color:var(--dev-dark);
+}
+
+/* ---- the screen bezel ---- */
+#bezel{
+  background:#2c3226;
+  border-radius:8px 8px 4px 4px;
+  padding:12px 12px 14px;
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.6);
+  flex:1;display:flex;flex-direction:column;min-height:0;
+  position:relative;
+}
+#bezel::after{ /* power LED */
+  content:"";position:absolute;left:14px;bottom:5px;
+  width:6px;height:6px;border-radius:50%;
+  background:var(--org);box-shadow:0 0 5px var(--org-lite);
+  animation:led 3.5s infinite;
+}
+@keyframes led{0%,92%,100%{opacity:1}96%{opacity:.35}}
+#bezel .lbl{position:absolute;right:12px;bottom:4px;font-size:7px;color:#6f7a5e;letter-spacing:1px}
+
+/* ---- the lit screen ---- */
+#screen{
+  flex:1;min-height:0;
+  background:linear-gradient(180deg,var(--scr-1),var(--scr-0) 40%,var(--scr-1));
+  border:2px solid #1b2015;
+  border-radius:3px;
+  position:relative;overflow:hidden;
+  display:flex;flex-direction:column;
+  box-shadow:inset 0 0 24px rgba(58,74,42,.35);
+}
+/* scanline sheen */
+#screen::before{
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:60;
+  background:repeating-linear-gradient(180deg,rgba(58,74,42,.05) 0 2px,transparent 2px 4px);
+  mix-blend-mode:multiply;
+}
+#screen::after{ /* glass glare */
+  content:"";position:absolute;top:-40%;left:-10%;width:60%;height:120%;
+  background:linear-gradient(115deg,rgba(255,255,255,.22),transparent 60%);
+  transform:rotate(8deg);pointer-events:none;z-index:61;
+}
+
+/* ---- status bar ---- */
+#statusbar{
+  display:flex;align-items:center;gap:6px;
+  padding:5px 7px;
+  background:var(--scr-3);color:var(--scr-0);
+  font-size:10px;letter-spacing:.3px;
+  border-bottom:2px solid #1b2015;z-index:20;
+}
+#statusbar .date{flex:1}
+#statusbar .lv{
+  background:var(--org);color:#241205;padding:1px 5px;border-radius:2px;
+  box-shadow:1px 1px 0 var(--org-dark);font-weight:bold;
+}
+#statusbar .streak{color:var(--org-lite)}
+
+/* ---- view container ---- */
+#views{flex:1;min-height:0;position:relative;overflow:hidden}
+.view{position:absolute;inset:0;display:flex;flex-direction:column;
+  padding:10px;gap:9px;overflow-y:auto;
+  opacity:0;transform:translateY(6px);pointer-events:none;
+  transition:opacity .18s,transform .18s}
+.view.active{opacity:1;transform:none;pointer-events:auto}
+.view::-webkit-scrollbar{width:5px}
+.view::-webkit-scrollbar-thumb{background:var(--scr-2);border-radius:3px}
+
+/* ---- pixel window (GBC dialog) ---- */
+.win{
+  background:var(--scr-0);
+  border:2px solid var(--scr-4);
+  border-radius:2px;
+  padding:10px;
+  position:relative;
+  box-shadow:
+    3px 3px 0 var(--scr-3),
+    inset 0 0 0 2px var(--scr-0),
+    inset 0 0 0 3px var(--scr-2);
+}
+.win .cap{
+  position:absolute;top:-9px;left:8px;
+  background:var(--scr-3);color:var(--scr-0);
+  font-size:9px;padding:1px 6px;letter-spacing:1px;
+  box-shadow:2px 2px 0 var(--scr-4);
+}
+
+/* ---- QUEST view ---- */
+.hero{
+  text-align:center;padding:6px 4px 2px;
+}
+.hero .eyebrow{font-size:9px;color:var(--scr-3);letter-spacing:2px}
+.hero h1{font-size:15px;color:var(--scr-4);margin-top:2px;line-height:1.3}
+
+.quest-card{margin-top:4px}
+.quest-icon{
+  width:52px;height:52px;margin:0 auto 6px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:30px;
+  background:var(--scr-1);
+  border:2px solid var(--scr-4);
+  box-shadow:3px 3px 0 var(--scr-3);
+  image-rendering:pixelated;
+}
+.quest-title{font-size:14px;text-align:center;color:var(--scr-4);line-height:1.35;min-height:38px;display:flex;align-items:center;justify-content:center}
+.quest-sub{font-size:10px;text-align:center;color:var(--scr-3);margin-top:3px}
+.quest-meta{display:flex;justify-content:center;gap:6px;margin-top:8px;flex-wrap:wrap}
+.tag{font-size:9px;padding:2px 6px;border:1px solid var(--scr-4);background:var(--scr-1);color:var(--scr-4)}
+.tag.xp{background:var(--org);color:#241205;border-color:var(--org-dark);box-shadow:1px 1px 0 var(--org-dark)}
+
+/* ---- buttons (chunky pixel) ---- */
+.btn{
+  font-family:inherit;font-size:12px;letter-spacing:.5px;
+  border:2px solid var(--scr-4);
+  background:var(--scr-1);color:var(--scr-4);
+  padding:9px 10px;cursor:pointer;width:100%;
+  box-shadow:3px 3px 0 var(--scr-4);
+  transition:transform .05s,box-shadow .05s;
+  border-radius:2px;
+}
+.btn:active{transform:translate(3px,3px);box-shadow:0 0 0 var(--scr-4)}
+.btn.primary{background:var(--org);color:#241205;border-color:var(--org-dark);box-shadow:3px 3px 0 var(--org-dark)}
+.btn.primary:active{box-shadow:0 0 0 var(--org-dark)}
+.btn.ghost{background:transparent;box-shadow:2px 2px 0 var(--scr-3)}
+.btn-row{display:flex;gap:8px}
+.btn-row .btn{width:auto;flex:1}
+
+/* dialog blink cursor */
+.blink::after{content:"▸";color:var(--org);animation:blink 1s steps(1) infinite;margin-left:3px}
+@keyframes blink{50%{opacity:0}}
+
+/* active-quest banner */
+.active-banner{
+  background:var(--scr-3);color:var(--scr-0);
+  border:2px solid var(--scr-4);
+  font-size:10px;padding:6px 8px;text-align:center;letter-spacing:.5px;
+  box-shadow:3px 3px 0 var(--scr-4);
+}
+.active-banner b{color:var(--org-lite)}
+
+/* reroll note */
+.reroll{font-size:9px;text-align:center;color:var(--scr-3);opacity:.85}
+
+/* ---- MAP view ---- */
+.map-head{display:flex;align-items:baseline;gap:6px}
+.map-head h2{font-size:13px;color:var(--scr-4)}
+.map-head .count{font-size:10px;color:var(--org-dark);margin-left:auto}
+#mapWrap{
+  border:2px solid var(--scr-4);
+  background:
+    linear-gradient(180deg,#b9cf74,#a6c05f);
+  box-shadow:3px 3px 0 var(--scr-3);
+  position:relative;
+  aspect-ratio:1/1;
+  overflow:hidden;
+}
+#mapGrid{
+  position:absolute;inset:0;
+  display:grid;
+  grid-template-columns:repeat(10,1fr);
+  grid-template-rows:repeat(10,1fr);
+}
+.tile{border:1px solid rgba(58,74,42,.12);position:relative}
+/* decorative terrain */
+.tile.path{background:#d8caa0}
+.tile.grass{background:rgba(120,150,70,.25)}
+.tile.water{background:#7fae9b}
+.pin{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-size:15px;cursor:pointer;
+  filter:drop-shadow(1px 1px 0 rgba(43,47,34,.5));
+  animation:pop .3s ease-out;
+}
+@keyframes pop{0%{transform:scale(0)}70%{transform:scale(1.3)}100%{transform:scale(1)}}
+.pin.newest{animation:pop .3s ease-out, glow 1.4s ease-in-out infinite .3s}
+@keyframes glow{0%,100%{filter:drop-shadow(1px 1px 0 rgba(43,47,34,.5))}50%{filter:drop-shadow(0 0 4px var(--org))}}
+#mapHint{font-size:9px;color:var(--scr-3);text-align:center}
+.you{position:absolute;font-size:14px;animation:bob .9s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-2px)}}
+.map-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;color:var(--scr-4);font-size:11px;padding:20px}
+
+/* ---- LOG view ---- */
+.log-item{
+  border:2px solid var(--scr-4);background:var(--scr-0);
+  box-shadow:2px 2px 0 var(--scr-3);
+  padding:8px;display:flex;gap:8px;align-items:flex-start;
+}
+.log-item .li-ico{font-size:22px;width:30px;text-align:center;flex:none}
+.log-item .li-body{flex:1;min-width:0}
+.log-item .li-title{font-size:11px;color:var(--scr-4);line-height:1.3}
+.log-item .li-memo{font-size:10px;color:var(--scr-3);margin-top:3px;word-break:break-word}
+.log-item .li-date{font-size:8px;color:var(--dev-dark);margin-top:4px}
+.log-item img{width:46px;height:46px;object-fit:cover;border:2px solid var(--scr-4);flex:none;image-rendering:auto}
+.empty{text-align:center;color:var(--scr-3);font-size:11px;padding:30px 10px;line-height:1.6}
+
+/* ---- bottom tab nav (전자수첩 style) ---- */
+#tabs{
+  display:flex;background:var(--scr-3);
+  border-top:2px solid #1b2015;z-index:20;
+}
+.tab{
+  flex:1;text-align:center;padding:6px 2px 5px;
+  font-size:9px;letter-spacing:.5px;color:var(--scr-1);
+  cursor:pointer;border-right:1px solid #1b2015;
+  display:flex;flex-direction:column;align-items:center;gap:2px;
+}
+.tab:last-child{border-right:none}
+.tab .ti{font-size:15px;line-height:1}
+.tab.active{background:var(--org);color:#241205}
+.tab.active .ti{filter:none}
+
+/* ---- physical controls ---- */
+#controls{display:flex;align-items:center;justify-content:space-between;padding:8px 6px 2px}
+.dpad{width:46px;height:46px;position:relative}
+.dpad::before,.dpad::after{content:"";position:absolute;background:#5a6250;border-radius:2px;box-shadow:inset 1px 1px 0 rgba(255,255,255,.15)}
+.dpad::before{left:16px;top:0;width:14px;height:46px}
+.dpad::after{top:16px;left:0;height:14px;width:46px}
+.ab{display:flex;gap:10px;align-items:center}
+.ab .rb{width:26px;height:26px;border-radius:50%;background:var(--org);
+  box-shadow:0 2px 0 var(--org-dark),inset 1px 1px 0 var(--org-lite);
+  display:flex;align-items:center;justify-content:center;font-size:10px;color:#241205;transform:rotate(-18deg)}
+.startsel{display:flex;gap:8px}
+.pill{width:22px;height:7px;border-radius:4px;background:#5a6250;box-shadow:0 1px 0 #3a4034}
+
+/* ---- modal (record) ---- */
+#modal{position:absolute;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:14px;
+  background:rgba(27,32,21,.55)}
+#modal.open{display:flex}
+.sheet{
+  width:100%;background:var(--scr-0);border:2px solid var(--scr-4);
+  box-shadow:4px 4px 0 var(--scr-4);padding:12px;border-radius:2px;
+  animation:rise .2s ease-out;
+}
+@keyframes rise{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
+.sheet h3{font-size:13px;color:var(--scr-4);text-align:center;margin-bottom:2px}
+.sheet .qn{font-size:10px;color:var(--scr-3);text-align:center;margin-bottom:10px}
+.photo-drop{
+  border:2px dashed var(--scr-2);background:var(--scr-1);
+  aspect-ratio:16/10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  color:var(--scr-3);font-size:10px;cursor:pointer;margin-bottom:8px;overflow:hidden;position:relative;
+}
+.photo-drop img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.photo-drop .big{font-size:26px}
+textarea{
+  width:100%;font-family:inherit;font-size:11px;color:var(--scr-4);
+  background:var(--scr-1);border:2px solid var(--scr-4);padding:7px;
+  resize:none;height:52px;border-radius:2px;
+}
+textarea:focus{outline:none;box-shadow:0 0 0 2px var(--org)}
+.charc{font-size:8px;color:var(--scr-3);text-align:right;margin-top:2px}
+
+/* ---- toast / level-up ---- */
+#toast{
+  position:absolute;left:50%;top:44%;transform:translate(-50%,-50%) scale(.7);
+  z-index:120;background:var(--scr-4);color:var(--scr-0);
+  border:2px solid var(--org);box-shadow:0 0 0 2px var(--scr-4),0 0 20px rgba(232,121,43,.6);
+  padding:14px 18px;text-align:center;opacity:0;pointer-events:none;
+  transition:opacity .2s,transform .2s;border-radius:3px;
+}
+#toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#toast .t1{font-size:20px}
+#toast .t2{font-size:13px;color:var(--org-lite);margin-top:4px}
+#toast .t3{font-size:9px;color:var(--scr-1);margin-top:6px;letter-spacing:1px}
+
+/* xp bar */
+.xpbar{height:6px;background:var(--scr-2);border:1px solid var(--scr-4);margin-top:5px;position:relative;overflow:hidden}
+.xpbar>i{display:block;height:100%;background:var(--org);transition:width .5s ease-out}
+</style>
+</head>
+<body>
+<div id="device">
+  <div id="bezel">
+    <div id="screen">
+      <!-- status bar -->
+      <div id="statusbar">
+        <span class="date" id="sbDate">— · —</span>
+        <span class="streak" id="sbStreak">🔥0</span>
+        <span class="lv" id="sbLv">Lv.1</span>
+      </div>
+
+      <div id="views">
+
+        <!-- ========== QUEST VIEW ========== -->
+        <section class="view active" id="view-quest">
+          <div class="hero">
+            <div class="eyebrow">◆ TODAY'S SIDE QUEST ◆</div>
+            <h1>오늘의 우회로</h1>
+          </div>
+
+          <div class="active-banner" id="banner" style="display:none"></div>
+
+          <div class="win quest-card">
+            <span class="cap">QUEST</span>
+            <div class="quest-icon pixel" id="qIcon">🗺️</div>
+            <div class="quest-title" id="qTitle">퀘스트를 뽑는 중…</div>
+            <div class="quest-sub" id="qSub"></div>
+            <div class="quest-meta" id="qMeta"></div>
+          </div>
+
+          <div class="btn-row" id="qActions"></div>
+          <div class="reroll" id="qReroll"></div>
+
+          <div class="win" style="margin-top:auto">
+            <span class="cap">Lv 진행도</span>
+            <div style="font-size:10px;color:var(--scr-3)" id="lvNote">다음 레벨까지 —</div>
+            <div class="xpbar"><i id="xpFill" style="width:0%"></i></div>
+          </div>
+        </section>
+
+        <!-- ========== MAP VIEW ========== -->
+        <section class="view" id="view-map">
+          <div class="map-head">
+            <h2>◆ 우리 동네 지도</h2>
+            <span class="count" id="mapCount">📍 0곳</span>
+          </div>
+          <div id="mapWrap">
+            <div id="mapGrid"></div>
+            <div class="map-empty" id="mapEmpty">
+              <div style="font-size:26px">🧭</div>
+              아직 발견한 장소가 없어요.<br>퀘스트를 완료하면<br>이 지도에 아이콘이 쌓여요!
+            </div>
+          </div>
+          <div id="mapHint">아이콘을 눌러 그날의 기록을 확인하세요</div>
+        </section>
+
+        <!-- ========== LOG VIEW ========== -->
+        <section class="view" id="view-log">
+          <div class="map-head"><h2>◆ 모험 일지</h2><span class="count" id="logCount"></span></div>
+          <div id="logList"></div>
+        </section>
+
+      </div><!--/views-->
+
+      <!-- tabs -->
+      <nav id="tabs">
+        <div class="tab active" data-view="quest"><span class="ti">📜</span>퀘스트</div>
+        <div class="tab" data-view="map"><span class="ti">🗺️</span>지도</div>
+        <div class="tab" data-view="log"><span class="ti">📖</span>일지</div>
+      </nav>
+
+      <!-- record modal -->
+      <div id="modal">
+        <div class="sheet">
+          <h3 id="mTitle">발견의 순간</h3>
+          <div class="qn" id="mQ">무엇을 발견했나요?</div>
+          <label class="photo-drop" id="photoDrop">
+            <span class="big">📷</span>
+            <span id="photoLabel">사진 추가 (선택)</span>
+            <input type="file" accept="image/*" id="photoInput" hidden>
+          </label>
+          <textarea id="memo" maxlength="60" placeholder="한 줄 메모… (예: 처음 보는 벽화 골목 발견!)"></textarea>
+          <div class="charc"><span id="cc">0</span>/60</div>
+          <div class="btn-row" style="margin-top:10px">
+            <button class="btn ghost" id="mCancel">취소</button>
+            <button class="btn primary" id="mSave">기록하고 완료 ▸</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- toast -->
+      <div id="toast">
+        <div class="t1" id="toastIco">✨</div>
+        <div class="t2" id="toastMain">퀘스트 완료!</div>
+        <div class="t3" id="toastSub"></div>
+      </div>
+
+    </div><!--/screen-->
+    <span class="lbl">DOT MATRIX WITH STEREO WALK</span>
+  </div><!--/bezel-->
+
+  <div id="controls">
+    <div class="dpad"></div>
+    <div class="startsel"><span class="pill"></span><span class="pill"></span></div>
+    <div class="ab"><span class="rb">B</span><span class="rb" style="transform:rotate(-18deg) translateY(-6px)">A</span></div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   Data
+   ============================================================ */
+const MISSIONS = [
+  {id:'alley',   icon:'🏘️', t:'골목 하나 더 걷기',        s:'평소 지나치던 골목으로 살짝 우회',      cat:'탐험', xp:15, q:'그 골목에서 뭘 봤나요?'},
+  {id:'blue',    icon:'🔵', t:'파란 간판 찾기',            s:'파란색 간판을 눈으로 수집',            cat:'수집', xp:10, q:'어떤 파란 간판이었나요?'},
+  {id:'unknown', icon:'🧭', t:'낯선 길로 5분 걷기',        s:'가본 적 없는 방향으로 5분',           cat:'탐험', xp:20, q:'낯선 길에서 발견한 것은?'},
+  {id:'cat',     icon:'🐱', t:'동네 고양이 발견하기',       s:'길냥이 한 마리 스팟',                cat:'생물', xp:15, q:'고양이는 어디서 뭘 하고 있었나요?'},
+  {id:'shop',    icon:'🏪', t:'처음 보는 가게 들여다보기',  s:'한 번도 안 들어가 본 가게',            cat:'탐험', xp:15, q:'어떤 가게였나요?'},
+  {id:'tree',    icon:'🌳', t:'가장 오래돼 보이는 나무 찾기',s:'동네에서 제일 큰 나무',              cat:'수집', xp:10, q:'그 나무는 어디에 있었나요?'},
+  {id:'stairs',  icon:'🪜', t:'계단 있는 골목 오르기',      s:'오르막·계단 골목 정복',              cat:'탐험', xp:20, q:'위에서 뭐가 보였나요?'},
+  {id:'post',    icon:'📮', t:'빨간 우체통 찾기',           s:'점점 귀해진 빨간 우체통',            cat:'수집', xp:15, q:'우체통은 어디 있었나요?'},
+  {id:'bench',   icon:'🪑', t:'벤치에 1분 앉아있기',        s:'잠깐 멈춰서 주변 관찰',              cat:'휴식', xp:10, q:'앉아서 무엇을 느꼈나요?'},
+  {id:'sky',     icon:'🌤️', t:'오늘의 하늘 올려다보기',     s:'고개 들어 하늘 한 장',               cat:'수집', xp:10, q:'오늘 하늘은 어땠나요?'},
+  {id:'mural',   icon:'🎨', t:'벽화·낙서 찾기',            s:'거리의 그림 한 점',                  cat:'수집', xp:15, q:'어떤 그림이었나요?'},
+  {id:'sound',   icon:'🎵', t:'멈춰서 소리 3개 듣기',       s:'눈 감고 동네 소리 채집',              cat:'휴식', xp:10, q:'어떤 소리들이 들렸나요?'},
+];
+
+const CAT_COLOR = {탐험:'🟠',수집:'🔵',생물:'🟢',휴식:'🟣'};
+
+/* level thresholds */
+function lvForXp(xp){let l=1,need=30,acc=0;while(xp>=acc+need){acc+=need;l++;need=Math.round(need*1.4)}return{lv:l,into:xp-acc,need}}
+
+/* ============================================================
+   State (localStorage)
+   ============================================================ */
+const KEY='sqw_state_v1';
+let S = load();
+function load(){
+  try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&r.records)return r}catch(e){}
+  return {xp:0, streak:0, lastDone:null, active:null, todayId:null, todayDate:null, rerolls:0, records:[]};
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+
+/* deterministic "daily" seed so the same day gives same first pick */
+function todayKey(){const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}
+function seededPick(){
+  const k=todayKey();let h=0;for(const c of k)h=(h*31+c.charCodeAt(0))|0;
+  return MISSIONS[Math.abs(h)%MISSIONS.length];
+}
+
+/* roll today's mission (or reuse) */
+function ensureToday(){
+  const k=todayKey();
+  if(S.todayDate!==k){ // new day
+    S.todayDate=k; S.rerolls=0; S.active=null;
+    S.todayId=seededPick().id;
+    save();
+  }
+}
+function currentMission(){return MISSIONS.find(m=>m.id===S.todayId)||seededPick()}
+
+/* ============================================================
+   Rendering
+   ============================================================ */
+const $=s=>document.querySelector(s);
+const fmtDate=()=>{const d=new Date();const days=['일','월','화','수','목','금','토'];
+  return `${d.getMonth()+1}월 ${d.getDate()}일 (${days[d.getDay()]})`};
+
+function renderStatus(){
+  const {lv,into,need}=lvForXp(S.xp);
+  $('#sbDate').textContent=fmtDate();
+  $('#sbLv').textContent='Lv.'+lv;
+  $('#sbStreak').textContent='🔥'+S.streak;
+  $('#xpFill').style.width=Math.round(into/need*100)+'%';
+  $('#lvNote').textContent=`Lv.${lv} · 다음 레벨까지 ${need-into} XP`;
+}
+
+function renderQuest(){
+  const m=currentMission();
+  const doneToday = S.lastDone===todayKey();
+  $('#qIcon').textContent=m.icon;
+  $('#qTitle').textContent=m.t;
+  $('#qSub').textContent=m.s;
+  $('#qMeta').innerHTML=
+    `<span class="tag">${CAT_COLOR[m.cat]||'⬜'} ${m.cat}</span>`+
+    `<span class="tag xp">+${m.xp} XP</span>`;
+
+  const acts=$('#qActions'), banner=$('#banner'), reroll=$('#qReroll');
+  acts.innerHTML=''; banner.style.display='none'; reroll.textContent='';
+
+  if(doneToday){
+    banner.style.display='block';
+    banner.innerHTML='✅ 오늘의 우회로 <b>완료!</b> 내일 또 새로운 미션이 도착해요.';
+    acts.innerHTML='<button class="btn ghost" id="btnMap">지도에서 확인하기 ▸</button>';
+    $('#btnMap').onclick=()=>go('map');
+  } else if(S.active===m.id){
+    banner.style.display='block';
+    banner.innerHTML='▶ 퀘스트 <b>수락됨</b> — 길을 나서 보세요!';
+    acts.innerHTML='<button class="btn primary" id="btnDone">완료하고 기록하기 ▸</button>';
+    $('#btnDone').onclick=openRecord;
+    reroll.textContent='산책하며 미션을 수행하세요';
+  } else {
+    acts.innerHTML='<button class="btn primary" id="btnAccept">이 퀘스트 수락 ▸</button>'+
+                   '<button class="btn ghost" id="btnReroll">다른 미션</button>';
+    $('#btnAccept').onclick=()=>{S.active=m.id;save();renderQuest();pulse($('#btnDone'))};
+    $('#btnReroll').onclick=rerollMission;
+    const left=2-S.rerolls;
+    reroll.textContent=left>0?`🎲 다시 뽑기 ${left}회 남음`:'오늘 다시 뽑기 소진 — 이 미션에 도전!';
+  }
+  document.querySelector('#qActions .btn-row');
+}
+
+function rerollMission(){
+  if(S.rerolls>=2){shake($('#qReroll'));return;}
+  S.rerolls++;
+  const others=MISSIONS.filter(m=>m.id!==S.todayId);
+  S.todayId=others[Math.floor(nextRand()*others.length)].id;
+  S.active=null; save(); renderQuest();
+  pulse($('#qIcon'));
+}
+/* tiny non-crypto rng advanced per call */
+let _r=(Date.now?Date.now():12345)>>>0;
+function nextRand(){_r=(_r*1664525+1013904223)>>>0;return _r/4294967296}
+
+/* ---- MAP ---- */
+const TERRAIN = buildTerrain();
+function buildTerrain(){
+  // a little fixed town: paths + a pond, rest grass
+  const t=Array.from({length:100},(_,i)=>'grass');
+  const path=[4,14,24,34,44,45,46,54,64,74,84, 43,42,41, 55,56,57, 25,26];
+  path.forEach(i=>t[i]='path');
+  [77,78,87,88].forEach(i=>t[i]='water');
+  return t;
+}
+function renderMap(){
+  const grid=$('#mapGrid');
+  const recs=S.records;
+  $('#mapCount').textContent='📍 '+recs.length+'곳';
+  $('#mapEmpty').style.display=recs.length?'none':'flex';
+  grid.innerHTML='';
+  for(let i=0;i<100;i++){
+    const d=document.createElement('div');
+    d.className='tile '+TERRAIN[i];
+    grid.appendChild(d);
+  }
+  recs.forEach((r,idx)=>{
+    const cell=grid.children[r.cell];
+    if(!cell)return;
+    const p=document.createElement('div');
+    p.className='pin'+(idx===recs.length-1?' newest':'');
+    p.textContent=r.icon;
+    p.title=r.title;
+    p.onclick=()=>showRecord(r);
+    cell.appendChild(p);
+  });
+  // "you are here" marker on a path tile
+  if(recs.length){
+    const you=document.createElement('div');
+    you.className='you';you.textContent='🚶';
+    const last=grid.children[recs[recs.length-1].cell];
+    if(last){you.style.right='3px';you.style.bottom='3px';last.appendChild(you);}
+  }
+}
+function pickCell(){
+  // prefer path/grass tiles not already used
+  const used=new Set(S.records.map(r=>r.cell));
+  const cands=[];
+  for(let i=0;i<100;i++) if(!used.has(i) && TERRAIN[i]!=='water') cands.push(i);
+  if(!cands.length) return Math.floor(nextRand()*100);
+  return cands[Math.floor(nextRand()*cands.length)];
+}
+
+/* ---- LOG ---- */
+function renderLog(){
+  const list=$('#logList');
+  $('#logCount').textContent=S.records.length?S.records.length+'개의 기록':'';
+  if(!S.records.length){
+    list.innerHTML='<div class="empty">아직 기록이 없어요.<br>첫 우회로를 떠나<br>모험 일지를 채워보세요! 🥾</div>';
+    return;
+  }
+  list.innerHTML='';
+  [...S.records].reverse().forEach(r=>{
+    const el=document.createElement('div');el.className='log-item';
+    el.innerHTML=
+      `<div class="li-ico">${r.icon}</div>`+
+      `<div class="li-body">`+
+        `<div class="li-title">${escapeHtml(r.title)}</div>`+
+        (r.memo?`<div class="li-memo">“${escapeHtml(r.memo)}”</div>`:'')+
+        `<div class="li-date">${r.dateStr} · +${r.xp} XP</div>`+
+      `</div>`+
+      (r.photo?`<img src="${r.photo}" alt="기록 사진">`:'');
+    list.appendChild(el);
+  });
+}
+function escapeHtml(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+
+/* ============================================================
+   Record modal
+   ============================================================ */
+let pendingPhoto=null;
+function openRecord(){
+  const m=currentMission();
+  pendingPhoto=null;
+  $('#mTitle').textContent=m.t;
+  $('#mQ').textContent=m.q;
+  $('#memo').value=''; $('#cc').textContent='0';
+  $('#photoLabel').textContent='사진 추가 (선택)';
+  $('#photoDrop').querySelector('img')?.remove();
+  $('#photoDrop').querySelector('.big').style.display='';
+  $('#modal').classList.add('open');
+  setTimeout(()=>$('#memo').focus(),150);
+}
+function closeRecord(){$('#modal').classList.remove('open')}
+
+$('#photoDrop').onclick=()=>$('#photoInput').click();
+$('#photoInput').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const rd=new FileReader();
+  rd.onload=ev=>{
+    pendingPhoto=downscale(ev.target.result, ()=>{
+      const drop=$('#photoDrop');
+      drop.querySelector('.big').style.display='none';
+      let img=drop.querySelector('img');
+      if(!img){img=document.createElement('img');drop.appendChild(img);}
+      img.src=pendingPhoto||ev.target.result;
+      $('#photoLabel').textContent='사진 변경';
+    });
+  };
+  rd.readAsDataURL(f);
+};
+/* downscale to keep localStorage light; returns immediately-ish via callback */
+function downscale(dataUrl, done){
+  const img=new Image();
+  img.onload=()=>{
+    const max=480;let{width:w,height:h}=img;
+    const sc=Math.min(1,max/Math.max(w,h));
+    const c=document.createElement('canvas');c.width=w*sc;c.height=h*sc;
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    try{pendingPhoto=c.toDataURL('image/jpeg',.7)}catch(e){pendingPhoto=dataUrl}
+    done&&done();
+  };
+  img.onerror=()=>{pendingPhoto=dataUrl;done&&done();};
+  img.src=dataUrl;
+  return dataUrl; // temp until onload swaps
+}
+
+$('#memo').oninput=e=>$('#cc').textContent=e.target.value.length;
+$('#mCancel').onclick=closeRecord;
+$('#mSave').onclick=completeQuest;
+
+/* ============================================================
+   Complete quest
+   ============================================================ */
+function completeQuest(){
+  const m=currentMission();
+  const memo=$('#memo').value.trim();
+  const rec={
+    id:m.id, icon:m.icon, title:m.t, cat:m.cat, xp:m.xp,
+    memo, photo:pendingPhoto||null,
+    cell:pickCell(),
+    dateStr:fmtDate(), day:todayKey()
+  };
+  // streak
+  const y=yesterdayKey();
+  if(S.lastDone===y) S.streak+=1;
+  else if(S.lastDone!==todayKey()) S.streak=1;
+  const prevLv=lvForXp(S.xp).lv;
+  S.xp+=m.xp;
+  S.records.push(rec);
+  S.lastDone=todayKey();
+  S.active=null;
+  save();
+  closeRecord();
+
+  const newLv=lvForXp(S.xp).lv;
+  renderAll();
+  showToast(m,newLv>prevLv?newLv:null);
+}
+function yesterdayKey(){const d=new Date();d.setDate(d.getDate()-1);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}
+
+function showToast(m,levelUp){
+  const t=$('#toast');
+  $('#toastIco').textContent=levelUp?'🎖️':'✨';
+  $('#toastMain').textContent=levelUp?('LEVEL UP!  Lv.'+levelUp):'퀘스트 완료!';
+  $('#toastSub').textContent='+'+m.xp+' XP · 지도에 장소가 추가됐어요';
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),1900);
+  // hop to map after a beat so user sees the new pin
+  setTimeout(()=>go('map'),700);
+}
+
+function showRecord(r){
+  // reuse toast as a peek
+  const t=$('#toast');
+  $('#toastIco').textContent=r.icon;
+  $('#toastMain').textContent=r.title;
+  $('#toastSub').textContent=(r.memo?('“'+r.memo+'”  ·  '):'')+r.dateStr;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2200);
+}
+
+/* ============================================================
+   Nav + micro-anim
+   ============================================================ */
+function go(view){
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+view));
+  document.querySelectorAll('.tab').forEach(tb=>tb.classList.toggle('active',tb.dataset.view===view));
+  if(view==='map')renderMap();
+  if(view==='log')renderLog();
+  if(view==='quest')renderQuest();
+}
+document.querySelectorAll('.tab').forEach(tb=>tb.onclick=()=>go(tb.dataset.view));
+
+function pulse(el){if(!el)return;el.animate([{transform:'scale(1)'},{transform:'scale(1.12)'},{transform:'scale(1)'}],{duration:260})}
+function shake(el){if(!el)return;el.animate([{transform:'translateX(0)'},{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'translateX(0)'}],{duration:220})}
+
+function renderAll(){renderStatus();renderQuest();renderMap();renderLog();}
+
+/* ============================================================
+   Boot
+   ============================================================ */
+ensureToday();
+renderAll();
+</script>
+</body>
+</html>
