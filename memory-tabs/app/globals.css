@@ -1,0 +1,237 @@
+/* Pixel fonts — Galmuri (KO+EN) and Press Start 2P (EN accent) */
+@import url("https://cdn.jsdelivr.net/gh/quiple/galmuri/dist/Galmuri11.css");
+@import url("https://cdn.jsdelivr.net/gh/quiple/galmuri/dist/Galmuri11-Bold.css");
+@import url("https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --cream: #ede4d0;
+  --cream-2: #e3d7bd;
+  --ink: #2b2416;
+  --ink-soft: #5c503a;
+  --wood: #7a5a38;
+  --wood-dark: #5a3e22;
+  --wood-edge: #9a784e;
+  --paper: #f4eeda;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+
+body {
+  color: var(--ink);
+  font-family: "Galmuri11", monospace;
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+  image-rendering: pixelated;
+  background-color: var(--cream);
+  /* kraft-paper: layered warm grain */
+  background-image:
+    radial-gradient(circle at 20% 10%, rgba(255, 255, 255, 0.35), transparent 45%),
+    radial-gradient(circle at 85% 80%, rgba(122, 90, 56, 0.12), transparent 40%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E");
+  background-attachment: fixed;
+}
+
+/* very faint CRT scanline overlay */
+.scanlines::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.035) 0px,
+    rgba(0, 0, 0, 0.035) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  mix-blend-mode: multiply;
+}
+
+/* ---- pixel chrome ---------------------------------------------------- */
+
+.pixel-border {
+  border: 3px solid var(--ink);
+  box-shadow: 4px 4px 0 rgba(43, 36, 22, 0.28);
+}
+
+.pixel-btn {
+  font-family: "Galmuri11-Bold", "Galmuri11", monospace;
+  background: var(--ink);
+  color: var(--cream);
+  border: 3px solid var(--ink);
+  padding: 12px 18px;
+  cursor: pointer;
+  box-shadow: 4px 4px 0 rgba(43, 36, 22, 0.35);
+  transition: transform 0.08s steps(2), box-shadow 0.08s steps(2);
+  letter-spacing: 0.5px;
+}
+.pixel-btn:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 rgba(43, 36, 22, 0.4);
+}
+.pixel-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 rgba(43, 36, 22, 0.4);
+}
+.pixel-btn--ghost {
+  background: transparent;
+  color: var(--ink);
+  box-shadow: 3px 3px 0 rgba(43, 36, 22, 0.18);
+}
+
+.pixel-input,
+.pixel-textarea,
+.pixel-select {
+  font-family: "Galmuri11", monospace;
+  background: var(--paper);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  padding: 10px 12px;
+  width: 100%;
+  outline: none;
+}
+.pixel-input:focus,
+.pixel-textarea:focus,
+.pixel-select:focus {
+  box-shadow: inset 0 0 0 2px var(--wood-edge);
+}
+.pixel-textarea {
+  resize: none;
+  line-height: 1.7;
+}
+
+/* ---- wooden shelf ---------------------------------------------------- */
+
+.shelf-plank {
+  height: 18px;
+  background: linear-gradient(var(--wood-edge), var(--wood) 45%, var(--wood-dark));
+  border: 3px solid var(--ink);
+  border-top-width: 2px;
+  box-shadow:
+    0 6px 0 rgba(43, 36, 22, 0.3),
+    inset 0 2px 0 rgba(255, 255, 255, 0.18);
+}
+
+.shelf-books {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  min-height: 128px;
+  padding: 0 6px;
+}
+
+/* ---- book spine ------------------------------------------------------ */
+
+.spine {
+  position: relative;
+  height: 118px;
+  border: 3px solid var(--ink);
+  border-bottom: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset -4px 0 0 rgba(0, 0, 0, 0.18), inset 3px 0 0 rgba(255, 255, 255, 0.12);
+}
+/* title runs along the spine, like a real book — rotated, single line, clipped */
+.spine__label {
+  display: block;
+  flex: 0 0 auto;
+  font-family: "Galmuri11", monospace;
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 96px;
+  transform: rotate(90deg);
+  transform-origin: center;
+  user-select: none;
+}
+/* the little paper bookmark tab peeking over the top of the spine */
+.spine__tab {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 12px;
+  height: 16px;
+  border: 2px solid var(--ink);
+  border-bottom: none;
+}
+
+.spine--empty {
+  border-style: dashed;
+  border-color: rgba(43, 36, 22, 0.35);
+  background: repeating-linear-gradient(
+    45deg,
+    rgba(43, 36, 22, 0.05),
+    rgba(43, 36, 22, 0.05) 6px,
+    transparent 6px,
+    transparent 12px
+  );
+  cursor: default;
+  box-shadow: none;
+}
+
+/* ---- tooltip --------------------------------------------------------- */
+
+.tab-tooltip {
+  position: absolute;
+  bottom: calc(100% + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 190px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  box-shadow: 4px 4px 0 rgba(43, 36, 22, 0.3);
+  padding: 10px;
+  z-index: 40;
+  pointer-events: none;
+}
+.tab-tooltip::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 8px solid transparent;
+  border-top-color: var(--ink);
+}
+
+/* ---- misc ------------------------------------------------------------ */
+
+.dotline {
+  border: none;
+  border-top: 3px double var(--ink);
+  margin: 0;
+}
+
+::selection {
+  background: var(--wood-edge);
+  color: var(--paper);
+}
+
+/* thin retro scrollbars inside cards */
+.thin-scroll::-webkit-scrollbar {
+  width: 10px;
+}
+.thin-scroll::-webkit-scrollbar-thumb {
+  background: var(--wood);
+  border: 2px solid var(--ink);
+}
